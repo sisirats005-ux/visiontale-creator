@@ -32,6 +32,9 @@ const InputSchema = z.object({
 });
 
 export type Scene = {
+  /** Stable client-side key, so scenes can be reordered */
+  id?: string;
+  seed?: number;
   index: number;
   title: string;
   description: string;

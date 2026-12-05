@@ -79,6 +79,17 @@ function SceneLayer({
         </div>
       )}
 
+      {scene.videoUrl && visible && (
+        <video
+          src={scene.videoUrl}
+          autoPlay
+          muted
+          loop
+          playsInline
+          className="absolute inset-0 z-[1] w-full h-full object-cover"
+        />
+      )}
+
       {/* Ken Burns animated image */}
       {status !== "error" && (
         <motion.img
@@ -450,7 +461,7 @@ export function CinematicPlayer({ scenes, isOpen, onClose }: CinematicPlayerProp
           {/* ── Scene layers with crossfade ── */}
           {scenes.map((scene, idx) => (
             <SceneLayer
-              key={scene.index}
+              key={scene.id ?? scene.index}
               scene={scene}
               visible={idx === currentIndex}
               kenBurnsKey={idx === currentIndex ? kenBurnsKey : 0}

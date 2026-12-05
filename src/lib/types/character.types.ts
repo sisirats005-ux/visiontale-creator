@@ -80,7 +80,10 @@ export interface GeneratedImage {
 
 export interface SceneWithNarration extends CinematicScene {
   narrationAudio?: NarrationAudio;
+  id?: string;
   image?: GeneratedImage;
+  /** AI-generated clip; the animated image is used when absent */
+  videoUrl?: string;
 }
 
 export interface NarrationGenerationOptions {
