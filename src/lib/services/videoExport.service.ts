@@ -46,6 +46,26 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
+function loadVideo(url: string): Promise<HTMLVideoElement> {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement("video");
+    video.muted = true;
+    video.loop = true;
+    video.playsInline = true;
+    video.preload = "auto";
+    video.onloadeddata = () => resolve(video);
+    video.onerror = () => reject(new Error("Failed to load clip"));
+    video.src = url;
+  });
+}
+
+function drawVideoCover(ctx: CanvasRenderingContext2D, video: HTMLVideoElement, w: number, h: number) {
+  const scale = Math.max(w / video.videoWidth, h / video.videoHeight);
+  const dw = video.videoWidth * scale;
+  const dh = video.videoHeight * scale;
+  ctx.drawImage(video, (w - dw) / 2, (h - dh) / 2, dw, dh);
+}
+
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -217,6 +237,10 @@ export class VideoExportService {
 
     const images: (HTMLImageElement | null)[] = await Promise.all(
       imageUrls.map((url) => (url ? loadImage(url).catch(() => null) : Promise.resolve(null))),
+    );
+
+    const clipVideos = await Promise.all(
+      scenes.map((s) => (s.videoUrl ? loadVideo(s.videoUrl).catch(() => null) : Promise.resolve(null))),
     );
 
     onProgress?.({ step: "generating-audio", percentage: 10 });
@@ -434,6 +458,8 @@ export class VideoExportService {
     for (let si = 0; si < scenes.length; si++) {
       const sceneFrames = Math.round(durations[si] * fps);
       const img = images[si];
+      const clip = clipVideos[si];
+      await clip?.play().catch(() => undefined);
 
       for (let f = 0; f < sceneFrames; f++) {
         const t = f / sceneFrames; // 0..1 within scene
@@ -442,7 +468,9 @@ export class VideoExportService {
         ctx.fillStyle = "#000";
         ctx.fillRect(0, 0, W, H);
 
-        if (img) {
+        if (clip) {
+          drawVideoCover(ctx, clip, W, H);
+        } else if (img) {
           drawImageCover(ctx, img, W, H, kenBurnsT);
         }
 
@@ -475,6 +503,8 @@ export class VideoExportService {
         // have the expected duration instead of a near-instant clip.
         await wait(frameDurationMs);
       }
+
+      clip?.pause();
 
       onProgress?.({
         step: "rendering-scenes",

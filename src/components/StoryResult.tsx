@@ -8,6 +8,7 @@ import type {
 } from "@/lib/types/character.types";
 import { GlassCard } from "./GlassCard";
 import { SceneCard } from "./SceneCard";
+import { SceneControls, type SceneActions } from "./SceneControls";
 import { VideoExportModal } from "./VideoExportModal";
 import { NeonButton } from "./NeonButton";
 import { BookOpen, Film, Video } from "lucide-react";
@@ -32,6 +33,15 @@ interface StoryResultProps {
     options: VideoExportOptions,
     onProgress?: (progress: VideoExportProgress) => void,
   ) => Promise<ExportedVideo>;
+  sceneActions: SceneActions;
+  clips: Record<string, string>;
+  clipBusyId: string | null;
+  clipErrors: Record<string, string>;
+  hfToken: string;
+  onHfTokenChange: (value: string) => void;
+  onAddScene: () => void;
+  addingScene: boolean;
+  addSceneError: string | null;
 }
 
 export function StoryResult({
@@ -44,6 +54,15 @@ export function StoryResult({
   onGenerateNarration,
   generatingNarrationIndex = null,
   onExportVideo,
+  sceneActions,
+  clips,
+  clipBusyId,
+  clipErrors,
+  hfToken,
+  onHfTokenChange,
+  onAddScene,
+  addingScene,
+  addSceneError,
 }: StoryResultProps) {
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
@@ -66,6 +85,7 @@ export function StoryResult({
           isPlaceholder: sceneImages[index]!.isPlaceholder,
         }
       : undefined,
+    videoUrl: clips[scene.id!],
   })) as SceneWithNarration[];
 
   return (
@@ -114,10 +134,22 @@ export function StoryResult({
             Scene Breakdown · {result.scenes.length} scenes
           </h3>
         </div>
+        <label className="block mb-4 text-xs text-muted-foreground">
+          Hugging Face token for AI clips (optional, gives a bigger free daily quota; saved only in
+          this browser)
+          <input
+            type="password"
+            autoComplete="off"
+            value={hfToken}
+            onChange={(e) => onHfTokenChange(e.target.value)}
+            placeholder="hf_..."
+            className="mt-1 w-full rounded-lg bg-black/30 border border-white/10 p-2 text-sm text-foreground"
+          />
+        </label>
         <div className="space-y-3">
           {result.scenes.map((scene, i) => (
+            <div key={scene.id}>
             <SceneCard
-              key={`${scene.index}-${scene.title}`}
               scene={scene}
               delayMs={i * 100}
               narrationAudio={sceneNarrations[i]}
@@ -129,7 +161,26 @@ export function StoryResult({
               onGenerateNarration={onGenerateNarration ? () => onGenerateNarration(i) : undefined}
               isGeneratingNarration={generatingNarrationIndex === i}
             />
+            <SceneControls
+              {...sceneActions}
+              scene={scene}
+              isFirst={i === 0}
+              isLast={i === result.scenes.length - 1}
+              canDelete={result.scenes.length > 1}
+              imageReady={Boolean(sceneImages[i]?.url) && !sceneImages[i]?.isPlaceholder}
+              clipUrl={clips[scene.id!]}
+              clipBusy={clipBusyId === scene.id}
+              anyClipBusy={clipBusyId !== null}
+              clipError={clipErrors[scene.id!]}
+            />
+            </div>
           ))}
+        </div>
+        <div className="mt-4 text-center">
+          <NeonButton onClick={onAddScene} loading={addingScene} disabled={addingScene} className="text-xs px-4 py-2">
+            {addingScene ? "Writing next scene…" : "+ Add next scene"}
+          </NeonButton>
+          {addSceneError && <p className="mt-2 text-xs text-amber-300/90">{addSceneError}</p>}
         </div>
       </motion.div>
 

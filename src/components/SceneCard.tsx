@@ -123,9 +123,9 @@ export function SceneCard({
               stale component instance that might be stuck in "error" or "loading". */}
           <div className="mb-4">
             <SceneImage
-              key={`${scene.index}-${scene.imagePrompt.slice(0, 40)}`}
+              key={`${scene.seed}-${scene.imagePrompt}`}
               prompt={scene.imagePrompt || `Cinematic scene ${scene.index}: ${scene.title}`}
-              seed={scene.index}
+              seed={scene.seed ?? scene.index}
               imageUrl={imageUrl}
               isPlaceholder={isPlaceholderImage}
               isGenerating={isGeneratingImage}

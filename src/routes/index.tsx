@@ -5,6 +5,8 @@ import { Sparkles, Wand2, AlertCircle, Cpu, Play, Info } from "lucide-react";
 
 import { generateStory, type StoryResult as StoryResultType } from "@/lib/services/story.functions";
 import { generateSceneImage } from "@/lib/services/image.functions";
+import { continueStory } from "@/lib/services/continue.functions";
+import { describeClipError, generateVideoClip } from "@/lib/services/videoClip.service";
 import { generateNarration } from "@/lib/services/narration.functions";
 import { getVideoExportService } from "@/lib/services/videoExport.service";
 import {
@@ -30,7 +32,9 @@ import type {
 } from "@/lib/types/character.types";
 
 type SceneImageState = { url: string; model: string; isPlaceholder?: boolean } | null;
-type ImageQueueItem = { sceneIndex: number; force: boolean };
+type ImageQueueItem = { sceneId: string; force: boolean };
+
+const newSceneId = () => `scene_${Math.random().toString(36).slice(2, 10)}`;
 
 const SCENE_IMAGE_QUEUE_DELAY_MS = 3_000;
 
@@ -94,6 +98,7 @@ let globalQueueToken = 0;
 
 function HomePage() {
   const generate = useServerFn(generateStory);
+  const continueStoryFn = useServerFn(continueStory);
   const generateNarrationFn = useServerFn(generateNarration);
   const generateImageFn = useServerFn(generateSceneImage);
 
@@ -107,22 +112,27 @@ function HomePage() {
 
   const [characters, setCharacters] = useState<CharacterInput[]>([]);
 
-  const [sceneNarrations, setSceneNarrations] = useState<NarrationAudio[]>([]);
-  const [sceneImages, setSceneImages] = useState<SceneImageState[]>([]);
-  const [generatingImageIndex, setGeneratingImageIndex] = useState<number | null>(null);
-  const [queuedImageIndexes, setQueuedImageIndexes] = useState<Set<number>>(() => new Set());
-  const imageInFlightRef = useRef<Record<number, boolean>>({});
-  const imageQueuedRef = useRef<Record<number, boolean>>({});
+  const [narrationMap, setSceneNarrations] = useState<Record<string, NarrationAudio>>({});
+  const [imageMap, setSceneImages] = useState<Record<string, SceneImageState>>({});
+  const [generatingImageId, setGeneratingImageId] = useState<string | null>(null);
+  const [queuedImageIds, setQueuedImageIds] = useState<Set<string>>(() => new Set());
+  const [clips, setClips] = useState<Record<string, string>>({});
+  const [clipBusyId, setClipBusyId] = useState<string | null>(null);
+  const [clipErrors, setClipErrors] = useState<Record<string, string>>({});
+  const [hfToken, setHfToken] = useState("");
+  const [addingScene, setAddingScene] = useState(false);
+  const [addSceneError, setAddSceneError] = useState<string | null>(null);
+  const imageInFlightRef = useRef<Record<string, boolean>>({});
+  const imageQueuedRef = useRef<Record<string, boolean>>({});
   const imageQueueRef = useRef<ImageQueueItem[]>([]);
   const imageQueueProcessingRef = useRef(false);
   const imageQueueTokenRef = useRef(0);
   const activeImageRequestInFlightRef = useRef(false);
   const processImageQueueRef = useRef<(() => void) | null>(null);
   const resultRef = useRef<StoryResultType | null>(null);
-  const sceneImagesRef = useRef<SceneImageState[]>([]);
-  // Track which scene index is currently generating narration (null = none)
-  const [generatingNarrationIndex, setGeneratingNarrationIndex] = useState<number | null>(null);
-  const narrationInFlightRef = useRef<Record<number, boolean>>({});
+  const sceneImagesRef = useRef<Record<string, SceneImageState>>({});
+  const [generatingNarrationId, setGeneratingNarrationId] = useState<string | null>(null);
+  const narrationInFlightRef = useRef<Record<string, boolean>>({});
   const audioBlobUrlsRef = useRef<Set<string>>(new Set());
   const [narrationError, setNarrationError] = useState<string | null>(null);
   const [isCinematicPlayerOpen, setIsCinematicPlayerOpen] = useState(false);
@@ -148,8 +158,23 @@ function HomePage() {
   }, [result]);
 
   useEffect(() => {
-    sceneImagesRef.current = sceneImages;
-  }, [sceneImages]);
+    sceneImagesRef.current = imageMap;
+  }, [imageMap]);
+
+  useEffect(() => {
+    setHfToken(window.localStorage.getItem("vt_hf_token") ?? "");
+  }, []);
+
+  // Views in current scene order, derived from the id-keyed state
+  const ids = useMemo(() => result?.scenes.map((scene) => scene.id!) ?? [], [result]);
+  const sceneNarrations = useMemo(() => ids.map((id) => narrationMap[id]), [ids, narrationMap]);
+  const sceneImages = useMemo(() => ids.map((id) => imageMap[id] ?? null), [ids, imageMap]);
+  const generatingImageIndex = generatingImageId ? ids.indexOf(generatingImageId) : null;
+  const generatingNarrationIndex = generatingNarrationId ? ids.indexOf(generatingNarrationId) : null;
+  const queuedImageIndexes = useMemo(
+    () => new Set(ids.flatMap((id, i) => (queuedImageIds.has(id) ? [i] : []))),
+    [ids, queuedImageIds],
+  );
 
   const cinematicScenes = useMemo(
     () =>
@@ -165,9 +190,10 @@ function HomePage() {
                   isPlaceholder: sceneImages[index]!.isPlaceholder,
                 }
               : undefined,
+            videoUrl: clips[scene.id!],
           })) as SceneWithNarration[])
         : [],
-    [result, sceneImages, sceneNarrations],
+    [result, sceneImages, sceneNarrations, clips],
   );
 
   const handleSubmit = async (e: FormEvent) => {
@@ -196,11 +222,15 @@ function HomePage() {
     setResult(null);
     resultRef.current = null;
     revokeNarrationBlobUrls();
-    setSceneNarrations([]);
-    setSceneImages([]);
-    sceneImagesRef.current = [];
-    setGeneratingImageIndex(null);
-    setQueuedImageIndexes(new Set());
+    setSceneNarrations({});
+    setSceneImages({});
+    sceneImagesRef.current = {};
+    setGeneratingImageId(null);
+    setQueuedImageIds(new Set());
+    Object.values(clips).forEach((url) => URL.revokeObjectURL(url));
+    setClips({});
+    setClipErrors({});
+    setAddSceneError(null);
     imageInFlightRef.current = {};
     imageQueuedRef.current = {};
     imageQueueRef.current = [];
@@ -265,8 +295,17 @@ function HomePage() {
             elapsedMs: Date.now() - startedAt,
           }),
         );
-        resultRef.current = res.result;
-        setResult(res.result);
+        const story = {
+          ...res.result,
+          scenes: res.result.scenes.map((scene, i) => ({
+            ...scene,
+            index: i + 1,
+            id: newSceneId(),
+            seed: i + 1,
+          })),
+        };
+        resultRef.current = story;
+        setResult(story);
       }
     } catch (err) {
       console.error("[VisionTale] Story generation network error:", err);
@@ -295,27 +334,27 @@ function HomePage() {
         const item = imageQueueRef.current.shift();
         if (!item) continue;
 
-        const { sceneIndex, force } = item;
-        imageQueuedRef.current[sceneIndex] = false;
-        setQueuedImageIndexes((prev) => {
+        const { sceneId, force } = item;
+        imageQueuedRef.current[sceneId] = false;
+        setQueuedImageIds((prev) => {
           const next = new Set(prev);
-          next.delete(sceneIndex);
+          next.delete(sceneId);
           return next;
         });
 
         const currentResult = resultRef.current;
         if (!currentResult) continue;
-        if (!force && sceneImagesRef.current[sceneIndex]?.url) continue;
-        if (imageInFlightRef.current[sceneIndex]) continue;
+        if (!force && sceneImagesRef.current[sceneId]?.url) continue;
+        if (imageInFlightRef.current[sceneId]) continue;
         if (activeImageRequestInFlightRef.current) continue;
 
-        const scene = currentResult.scenes[sceneIndex];
+        const scene = currentResult.scenes.find((s) => s.id === sceneId);
         const promptText = scene?.imagePrompt?.trim();
         if (!scene || !promptText) continue;
 
-        imageInFlightRef.current[sceneIndex] = true;
+        imageInFlightRef.current[sceneId] = true;
         activeImageRequestInFlightRef.current = true;
-        setGeneratingImageIndex(sceneIndex);
+        setGeneratingImageId(sceneId);
 
         let success = false;
         let attempts = 0;
@@ -330,7 +369,7 @@ function HomePage() {
           attempts++;
           try {
             const res = await generateImageFn({
-              data: { prompt: promptText, seed: scene.index, width: 1024, height: 576 },
+              data: { prompt: promptText, seed: scene.seed ?? scene.index, width: 1024, height: 576 },
             });
 
             if (queueToken !== globalQueueToken) break;
@@ -353,8 +392,8 @@ function HomePage() {
 
             const finalUrl = res.result.url;
             setSceneImages((prev) => {
-              const next = [...prev];
-              next[sceneIndex] = {
+              const next = { ...prev };
+              next[sceneId] = {
                 url: finalUrl,
                 model: res.result!.model,
                 isPlaceholder: false,
@@ -390,8 +429,8 @@ function HomePage() {
           console.warn(`[Image Queue] Scene ${scene.index} permanently failed. Falling back to client placeholder.`);
           const placeholderUrl = buildClientPlaceholderUrl(1024, 576, `Scene ${scene.index}`);
           setSceneImages((prev) => {
-            const next = [...prev];
-            next[sceneIndex] = {
+            const next = { ...prev };
+            next[sceneId] = {
               url: placeholderUrl,
               model: "turbo",
               isPlaceholder: true,
@@ -402,9 +441,9 @@ function HomePage() {
         }
 
         // Clean up flight statuses
-        imageInFlightRef.current[sceneIndex] = false;
+        imageInFlightRef.current[sceneId] = false;
         activeImageRequestInFlightRef.current = false;
-        setGeneratingImageIndex((current) => (current === sceneIndex ? null : current));
+        setGeneratingImageId((current) => (current === sceneId ? null : current));
 
         // Strict 10-second wait before next scene
         if (imageQueueRef.current.length > 0 && queueToken === globalQueueToken) {
@@ -426,26 +465,15 @@ function HomePage() {
   const handleGenerateImage = useCallback(
     (sceneIndex: number, opts?: { force?: boolean }) => {
       const force = opts?.force ?? false;
+      const sceneId = resultRef.current?.scenes[sceneIndex]?.id;
 
-      if (!resultRef.current) return;
-      if (!force && sceneImagesRef.current[sceneIndex]?.url) return;
-      if (imageInFlightRef.current[sceneIndex] || imageQueuedRef.current[sceneIndex]) return;
+      if (!sceneId) return;
+      if (!force && sceneImagesRef.current[sceneId]?.url) return;
+      if (imageInFlightRef.current[sceneId] || imageQueuedRef.current[sceneId]) return;
 
-      imageQueuedRef.current[sceneIndex] = true;
-      imageQueueRef.current.push({ sceneIndex, force });
-      setQueuedImageIndexes((prev) => {
-        const next = new Set(prev);
-        next.add(sceneIndex);
-        return next;
-      });
-
-      console.log(
-        "[VisionTale] Scene image queued",
-        JSON.stringify({
-          sceneIndex: sceneIndex + 1,
-          queueLength: imageQueueRef.current.length,
-        }),
-      );
+      imageQueuedRef.current[sceneId] = true;
+      imageQueueRef.current.push({ sceneId, force });
+      setQueuedImageIds((prev) => new Set(prev).add(sceneId));
 
       void processImageQueue();
     },
@@ -455,12 +483,13 @@ function HomePage() {
   const handleGenerateNarration = async (sceneIndex: number) => {
     if (!result) return;
 
-    if (sceneNarrations[sceneIndex]) {
+    const sceneId = ids[sceneIndex];
+    if (narrationMap[sceneId]) {
       console.log("[VisionTale] Narration already exists for scene", sceneIndex + 1);
       return;
     }
 
-    if (narrationInFlightRef.current[sceneIndex]) return;
+    if (narrationInFlightRef.current[sceneId]) return;
 
     const scene = result.scenes[sceneIndex];
     if (!scene?.narration) return;
@@ -480,18 +509,14 @@ function HomePage() {
 
       await loadBrowserSpeechVoices();
       const fallbackAudio = createBrowserSpeechNarration(scene.narration);
-      setSceneNarrations((prev) => {
-        const updated = [...prev];
-        updated[sceneIndex] = fallbackAudio;
-        return updated;
-      });
+      setSceneNarrations((prev) => ({ ...prev, [sceneId]: fallbackAudio }));
       setNarrationError(
         `Using browser narration fallback for Scene ${sceneIndex + 1}; ElevenLabs was unavailable.`,
       );
     };
 
-    narrationInFlightRef.current[sceneIndex] = true;
-    setGeneratingNarrationIndex(sceneIndex);
+    narrationInFlightRef.current[sceneId] = true;
+    setGeneratingNarrationId(sceneId);
     setNarrationError(null);
 
     console.log(
@@ -533,17 +558,117 @@ function HomePage() {
       }
 
       const audio: NarrationAudio = { ...serverResult, url: finalUrl, isFallback: false };
-      setSceneNarrations((prev) => {
-        const updated = [...prev];
-        updated[sceneIndex] = audio;
-        return updated;
-      });
+      setSceneNarrations((prev) => ({ ...prev, [sceneId]: audio }));
     } catch (err) {
       console.error("[VisionTale] Narration exception:", err);
       await applySpeechFallback(err instanceof Error ? err.message : "Narration network error.");
     } finally {
-      narrationInFlightRef.current[sceneIndex] = false;
-      setGeneratingNarrationIndex(null);
+      narrationInFlightRef.current[sceneId] = false;
+      setGeneratingNarrationId(null);
+    }
+  };
+
+  /** Replace the scene list, renumbering so labels follow the new order. */
+  const updateScenes = (change: (scenes: StoryResultType["scenes"]) => StoryResultType["scenes"]) => {
+    setResult((current) => {
+      if (!current) return current;
+      const next = {
+        ...current,
+        scenes: change(current.scenes).map((scene, i) => ({ ...scene, index: i + 1 })),
+      };
+      resultRef.current = next;
+      return next;
+    });
+  };
+
+  const forget = <T,>(map: Record<string, T>, id: string) => {
+    const next = { ...map };
+    delete next[id];
+    return next;
+  };
+
+  const removeClip = (id: string) => {
+    if (clips[id]) URL.revokeObjectURL(clips[id]);
+    setClips((prev) => forget(prev, id));
+  };
+
+  const redrawImage = (id: string) => {
+    removeClip(id);
+    updateScenes((scenes) =>
+      scenes.map((s) => (s.id === id ? { ...s, seed: Math.floor(Math.random() * 999_999) } : s)),
+    );
+    setSceneImages((prev) => forget(prev, id));
+    sceneImagesRef.current = forget(sceneImagesRef.current, id);
+  };
+
+  const sceneActions = {
+    onMove: (id: string, direction: -1 | 1) =>
+      updateScenes((scenes) => {
+        const from = scenes.findIndex((s) => s.id === id);
+        const to = from + direction;
+        if (from < 0 || to < 0 || to >= scenes.length) return scenes;
+        const next = [...scenes];
+        [next[from], next[to]] = [next[to], next[from]];
+        return next;
+      }),
+    onDelete: (id: string) => {
+      removeClip(id);
+      updateScenes((scenes) => (scenes.length > 1 ? scenes.filter((s) => s.id !== id) : scenes));
+    },
+    // The scene card requests a new picture once its old one is cleared
+    onNewImage: redrawImage,
+    onEdit: (id: string, changes: { narration: string; imagePrompt: string }) => {
+      const before = result?.scenes.find((s) => s.id === id);
+      updateScenes((scenes) => scenes.map((s) => (s.id === id ? { ...s, ...changes } : s)));
+      if (before?.narration !== changes.narration) {
+        setSceneNarrations((prev) => forget(prev, id));
+      }
+      if (before?.imagePrompt !== changes.imagePrompt) redrawImage(id);
+    },
+    onRemoveClip: removeClip,
+    onGenerateClip: async (id: string) => {
+      const scene = result?.scenes.find((s) => s.id === id);
+      const image = imageMap[id];
+      if (!scene || !image || image.isPlaceholder || clipBusyId) return;
+      setClipBusyId(id);
+      setClipErrors((prev) => forget(prev, id));
+      try {
+        const url = await generateVideoClip(image.url, scene.imagePrompt, hfToken.trim());
+        setClips((prev) => ({ ...prev, [id]: url }));
+      } catch (err) {
+        console.warn("[VisionTale] AI clip failed:", err);
+        setClipErrors((prev) => ({ ...prev, [id]: describeClipError(err) }));
+      } finally {
+        setClipBusyId(null);
+      }
+    },
+  };
+
+  const handleAddScene = async () => {
+    if (!result || addingScene) return;
+    setAddingScene(true);
+    setAddSceneError(null);
+    try {
+      const res = await continueStoryFn({
+        data: {
+          title: result.title,
+          logline: result.logline,
+          genre,
+          characters: JSON.stringify(characters).slice(0, 3000),
+          recentScenes: result.scenes.slice(-6).map((s) => ({ title: s.title, narration: s.narration })),
+        },
+      });
+      if (!res.scene) {
+        setAddSceneError(res.error ?? "Could not add a scene.");
+        return;
+      }
+      const scene = { ...res.scene, id: newSceneId(), seed: Math.floor(Math.random() * 999_999) };
+      updateScenes((scenes) => [...scenes, { ...scene, index: scenes.length + 1 }]);
+    } catch (err) {
+      console.error("[VisionTale] Add scene failed:", err);
+      setAddSceneError("Could not add a scene. Please try again.");
+    } finally {
+      setAddingScene(false);
     }
   };
 
@@ -716,6 +841,18 @@ function HomePage() {
               onGenerateNarration={handleGenerateNarration}
               generatingNarrationIndex={generatingNarrationIndex}
               onExportVideo={handleExportVideo}
+              sceneActions={sceneActions}
+              clips={clips}
+              clipBusyId={clipBusyId}
+              clipErrors={clipErrors}
+              hfToken={hfToken}
+              onHfTokenChange={(value) => {
+                setHfToken(value);
+                window.localStorage.setItem("vt_hf_token", value);
+              }}
+              onAddScene={handleAddScene}
+              addingScene={addingScene}
+              addSceneError={addSceneError}
             />
           </div>
         )}
