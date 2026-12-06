@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "setup": "cp -n .env.example .env.local 2>/dev/null || true && echo 'Add your OPENROUTER_API_KEY to .env.local'"
+    "setup": "cp -n .env.example .env.local 2>/dev/null || true && echo 'Add your GROQ_API_KEY to .env.local'"
   },
   "dependencies": {
     "@cloudflare/vite-plugin": "^1.25.5",
