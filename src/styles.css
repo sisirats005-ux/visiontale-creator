@@ -1,3 +1,4 @@
+@import url("https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap");
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
@@ -33,7 +34,7 @@
   --color-neon: var(--neon);
   --color-neon-soft: var(--neon-soft);
 
-  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-display: "Fredoka", "Comic Neue", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
@@ -41,7 +42,7 @@
   --radius: 0.875rem;
 
   /* Dark futuristic palette */
-  --background: oklch(0.16 0.03 260);
+  --background: oklch(0.40 0.17 295);
   --foreground: oklch(0.97 0.01 240);
 
   --card: oklch(0.22 0.035 260 / 0.55);
@@ -50,14 +51,14 @@
   --popover: oklch(0.2 0.035 260);
   --popover-foreground: oklch(0.97 0.01 240);
 
-  --primary: oklch(0.78 0.18 230);
-  --primary-foreground: oklch(0.12 0.04 260);
+  --primary: oklch(0.85 0.17 85);
+  --primary-foreground: oklch(0.25 0.08 300);
 
   --secondary: oklch(0.28 0.04 260 / 0.6);
   --secondary-foreground: oklch(0.97 0.01 240);
 
   --muted: oklch(0.26 0.03 260 / 0.5);
-  --muted-foreground: oklch(0.72 0.03 240);
+  --muted-foreground: oklch(0.88 0.04 300);
 
   --accent: oklch(0.78 0.18 230 / 0.18);
   --accent-foreground: oklch(0.97 0.01 240);
@@ -76,19 +77,19 @@
   /* Effects */
   --glow-neon: 0 0 24px oklch(0.78 0.18 230 / 0.45), 0 0 64px oklch(0.78 0.18 230 / 0.25);
   --glow-soft: 0 0 32px oklch(0.78 0.18 230 / 0.18);
-  --gradient-hero: radial-gradient(
-      ellipse 80% 60% at 50% -10%,
-      oklch(0.78 0.18 230 / 0.35),
-      transparent 60%
-    ),
-    radial-gradient(ellipse 60% 50% at 80% 110%, oklch(0.55 0.2 290 / 0.25), transparent 60%);
+  --gradient-hero:
+    radial-gradient(ellipse 50% 40% at 10% 5%, oklch(0.75 0.22 350 / 0.8), transparent 65%),
+    radial-gradient(ellipse 45% 40% at 92% 10%, oklch(0.85 0.17 90 / 0.7), transparent 65%),
+    radial-gradient(ellipse 50% 45% at 85% 95%, oklch(0.78 0.17 200 / 0.75), transparent 65%),
+    radial-gradient(ellipse 45% 40% at 8% 90%, oklch(0.8 0.2 145 / 0.65), transparent 65%);
   --gradient-text: linear-gradient(
-    135deg,
-    oklch(0.97 0.02 240) 0%,
-    oklch(0.85 0.15 220) 50%,
-    oklch(0.7 0.2 270) 100%
+    90deg,
+    oklch(0.85 0.17 85) 0%,
+    oklch(0.78 0.2 350) 35%,
+    oklch(0.8 0.15 200) 70%,
+    oklch(0.85 0.2 145) 100%
   );
-  --grid-color: oklch(0.78 0.18 230 / 0.08);
+  --grid-color: transparent;
 }
 
 @layer base {
@@ -105,14 +106,8 @@
   }
 
   body {
-    background-image:
-      var(--gradient-hero),
-      linear-gradient(var(--grid-color) 1px, transparent 1px),
-      linear-gradient(90deg, var(--grid-color) 1px, transparent 1px);
-    background-size:
-      100% 100%,
-      48px 48px,
-      48px 48px;
+    background-image: var(--gradient-hero);
+    background-size: 100% 100%;
     background-attachment: fixed;
     min-height: 100vh;
   }

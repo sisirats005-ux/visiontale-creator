@@ -75,13 +75,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Neuralcast — AI Story Video Generator" },
+      { title: "Kids Story Maker — Colourful Story Videos for Kids" },
       {
         name: "description",
         content:
           "Generate cinematic short stories with scene-by-scene AI visuals and narration. Built for creators.",
       },
-      { property: "og:title", content: "Neuralcast — AI Story Video Generator" },
+      { property: "og:title", content: "Kids Story Maker — Colourful Story Videos for Kids" },
       {
         property: "og:description",
         content: "Turn a single idea into a cinematic story with AI-generated visuals.",

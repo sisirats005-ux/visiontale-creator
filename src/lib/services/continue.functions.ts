@@ -39,7 +39,7 @@ export const continueStory = createServerFn({ method: "POST" })
             {
               role: "system",
               content:
-                'Write the next scene of a short film. Return JSON only: {"title","description","imagePrompt","narration","cameraAngle"}. imagePrompt is a detailed 20+ word visual description that keeps characters consistent. narration is 1-2 sentences.',
+                `Write the next scene of a happy, gentle children's story for kids aged 4-9 (simple words, nothing scary). Return JSON only: {"title","description","imagePrompt","narration","cameraAngle"}. imagePrompt is a detailed 20+ word description of a bright, colourful children's picture-book cartoon illustration that keeps characters consistent. narration is 1-2 sentences.`,
             },
             { role: "user", content: JSON.stringify(data) },
           ],
