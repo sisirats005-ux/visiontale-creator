@@ -133,11 +133,11 @@ export function optimizeImagePrompt(raw: string, maxChars = MAX_CHARS): Optimize
 
   let prompt = segments.filter(Boolean).join(", ");
   if (!prompt || prompt.length < MIN_CHARS / 2) {
-    prompt = trimToMax(core || "cinematic movie scene, dramatic lighting", maxChars);
+    prompt = trimToMax(core || "cute colorful children's storybook scene", maxChars);
   }
 
-  if (!/\bcinematic\b/i.test(prompt)) {
-    prompt += ", cinematic atmosphere, detailed movie still";
+  if (!/\b(?:cartoon|storybook)\b/i.test(prompt)) {
+    prompt += ", colorful children's storybook cartoon illustration, bright cheerful colors, cute";
   }
 
   prompt = collapseWhitespace(prompt.replace(/,+/g, ",").replace(/,\s*,/g, ","));
@@ -145,7 +145,7 @@ export function optimizeImagePrompt(raw: string, maxChars = MAX_CHARS): Optimize
   prompt = trimToMax(prompt, maxChars);
 
   if (!prompt) {
-    prompt = "cinematic movie scene, dramatic lighting, detailed still";
+    prompt = "colorful children's storybook cartoon illustration, bright cheerful colors";
   }
 
   return {

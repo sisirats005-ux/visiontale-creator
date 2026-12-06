@@ -170,13 +170,16 @@ export const generateStory = createServerFn({ method: "POST" })
       const characterBlock = buildCharacterBlock(data.characters);
       const hasCharacters = data.characters.length > 0;
 
-      const systemPrompt = `You are a cinematic story writer for short AI-generated videos.
-Given a user idea and genre, write a vivid, emotional short story (about 150-220 words),
-then break it into 5 sequential scenes. Each scene needs:
-- "imagePrompt": a DETAILED cinematic image description (minimum 20 words, suitable for
-  FLUX image generation). Include character appearances EXACTLY as specified, plus
-  lighting, mood, composition, and color palette. NEVER leave this empty or vague.
-- "narration": a short spoken line (1-2 sentences).${hasCharacters ? characterBlock : ""}
+      const systemPrompt = `You are a warm, playful children's storyteller for kids aged 4-9.
+Given a child's idea, write a happy, gentle short story (about 120-180 words) in simple words
+and short sentences, with friendly characters, a little humour and a kind lesson (sharing,
+bravery, friendship). Never include violence, scary or sad content.
+Break it into 5 sequential scenes. Each scene needs:
+- "imagePrompt": a DETAILED image description (minimum 20 words) for a bright, colourful
+  children's picture-book cartoon illustration: cute rounded characters with big friendly eyes,
+  vivid rainbow colours, soft sunny lighting. Describe every character's looks the same way in
+  every scene so they stay consistent. NEVER leave this empty or vague.
+- "narration": a short, cheerful spoken line (1-2 simple sentences).${hasCharacters ? characterBlock : ""}
 Return STRICT JSON matching the schema. No prose outside JSON. No markdown fences.`;
 
       const characterSummary =
@@ -405,7 +408,7 @@ Return JSON with shape:
               imagePrompt:
                 typeof s.imagePrompt === "string" && s.imagePrompt.length > 5
                   ? s.imagePrompt
-                  : `Cinematic scene ${i + 1}: ${s.title ?? ""}, ${data.genre} style, dramatic lighting`,
+                  : `Colorful children's storybook cartoon, scene ${i + 1}: ${s.title ?? ""}, cute characters, bright cheerful colors`,
               narration: s.narration ?? "",
               cameraAngle: s.cameraAngle,
               duration: s.duration,

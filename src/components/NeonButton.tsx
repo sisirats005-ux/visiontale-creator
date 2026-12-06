@@ -18,12 +18,12 @@ export function NeonButton({
       disabled={disabled || loading}
       className={cn(
         "group relative inline-flex items-center justify-center gap-2",
-        "rounded-xl px-6 py-3 font-medium tracking-wide",
-        "bg-gradient-to-r from-[oklch(0.78_0.18_230)] to-[oklch(0.6_0.22_280)]",
-        "text-primary-foreground",
-        "shadow-[0_0_24px_oklch(0.78_0.18_230/0.45)]",
+        "rounded-full px-7 py-3.5 text-base font-semibold",
+        "bg-gradient-to-r from-[oklch(0.85_0.17_85)] via-[oklch(0.78_0.2_350)] to-[oklch(0.75_0.17_200)]",
+        "text-[oklch(0.2_0.08_300)]",
+        "shadow-[0_6px_0_oklch(0.45_0.18_330),0_0_28px_oklch(0.78_0.2_350/0.5)]",
         "transition-all duration-300",
-        "hover:shadow-[0_0_40px_oklch(0.78_0.18_230/0.7)] hover:-translate-y-0.5",
+        "hover:-translate-y-0.5 hover:scale-105",
         "active:translate-y-0",
         "disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:translate-y-0",
         className,
