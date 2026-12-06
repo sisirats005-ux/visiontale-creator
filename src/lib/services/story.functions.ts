@@ -166,7 +166,7 @@ export const generateStory = createServerFn({ method: "POST" })
         .slice(2, 8)}`;
 
       const requestedModel = process.env.GROQ_MODEL?.trim();
-      const model = requestedModel?.length ? requestedModel : "llama-3.3-70b-versatile";
+      const model = requestedModel?.length ? requestedModel : "openai/gpt-oss-120b";
       const characterBlock = buildCharacterBlock(data.characters);
       const hasCharacters = data.characters.length > 0;
 
