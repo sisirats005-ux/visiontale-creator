@@ -1,4 +1,4 @@
-import { useState, useId } from "react";
+import { useState, useId, useEffect } from "react";
 import { AnimatePresence, motion, Reorder } from "framer-motion";
 import {
   User,
@@ -37,6 +37,31 @@ function getRoleColor(role?: string): string {
 
 function generateId(): string {
   return `char_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+// ─── Saved character library (stays in this browser) ─────────────────────────
+
+const LIBRARY_KEY = "vt_character_library";
+const LIBRARY_MAX = 30;
+
+function loadLibrary(): CharacterInput[] {
+  try {
+    const raw = localStorage.getItem(LIBRARY_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list)
+      ? list.filter((c) => c && typeof c.id === "string" && c.name && c.appearance)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistLibrary(list: CharacterInput[]) {
+  try {
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify(list));
+  } catch {
+    /* storage unavailable — library just won't persist */
+  }
 }
 
 // ─── Empty form state ────────────────────────────────────────────────────────
@@ -216,6 +241,27 @@ export function CharacterInputForm({
   const formId = useId();
   const [isOpen, setIsOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [library, setLibrary] = useState<CharacterInput[]>([]);
+
+  useEffect(() => {
+    setLibrary(loadLibrary());
+  }, []);
+
+  const saveToLibrary = (c: CharacterInput) => {
+    setLibrary((prev) => {
+      const next = [c, ...prev.filter((x) => x.id !== c.id)].slice(0, LIBRARY_MAX);
+      persistLibrary(next);
+      return next;
+    });
+  };
+
+  const removeFromLibrary = (id: string) => {
+    setLibrary((prev) => {
+      const next = prev.filter((x) => x.id !== id);
+      persistLibrary(next);
+      return next;
+    });
+  };
 
   // Form fields
   const [fields, setFields] = useState(EMPTY_FORM);
@@ -256,6 +302,8 @@ export function CharacterInputForm({
       role: fields.role || undefined,
     };
 
+    saveToLibrary(updated);
+
     if (editingId) {
       onCharactersChange(
         characters.map((c) => (c.id === editingId ? updated : c))
@@ -285,6 +333,7 @@ export function CharacterInputForm({
 
   const MAX_CHARACTERS = 6;
   const canAddMore = characters.length < MAX_CHARACTERS;
+  const unusedSaved = library.filter((l) => !characters.some((c) => c.id === l.id));
 
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
@@ -336,6 +385,43 @@ export function CharacterInputForm({
             ))}
           </AnimatePresence>
         </Reorder.Group>
+      )}
+
+      {/* Saved characters — reuse the same look in any story */}
+      {unusedSaved.length > 0 && (
+        <div className="rounded-xl border border-white/10 bg-[oklch(0.16_0.03_260/0.4)] p-3">
+          <p className="mb-2 text-[10px] font-mono uppercase tracking-wider text-[oklch(0.85_0.15_220)]">
+            Saved characters · tap to use
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {unusedSaved.map((c) => (
+              <span
+                key={c.id}
+                className="inline-flex items-center overflow-hidden rounded-lg border border-white/10 text-xs"
+              >
+                <button
+                  type="button"
+                  disabled={disabled || !canAddMore}
+                  onClick={() => onCharactersChange([...characters, c])}
+                  title={c.appearance}
+                  className="flex items-center gap-1 px-2.5 py-1.5 text-foreground hover:bg-white/5 disabled:opacity-40"
+                >
+                  <Plus className="h-3 w-3" />
+                  {c.name}
+                </button>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => removeFromLibrary(c.id)}
+                  aria-label={`Remove ${c.name} from saved characters`}
+                  className="border-l border-white/10 px-1.5 py-1.5 text-muted-foreground/60 hover:bg-[oklch(0.72_0.22_15/0.15)] hover:text-[oklch(0.72_0.22_15)] disabled:opacity-40"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
       )}
 
       {/* Empty state */}
